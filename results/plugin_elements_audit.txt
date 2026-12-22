@@ -1,0 +1,25 @@
+# Output of scripts/audit_plugin_elements.py on two local files. The 'examples' blocks (elements with attribute values) were removed before release.
+######## data/mineru_bench100/WebMainBench_100.jsonl
+pages 100
+pages with a plugin element (tag, attribute, class or value match): 45 (45.0%); elements 537
+pages with a plugin element inside an annotated cc-select subtree: 5; such elements 40
+match locations (occurrences, pages):
+   attribute name         388     11
+   class token            144      9
+   attribute value        133     45
+   style text             133     45
+other attributes with "translat" in the name (pages): {'translate': 9}
+custom tags other than marked-*, by pages: [('gcse:searchbox-only', 1), ('es-search-cmp', 1), ('draw-graph', 1), ('render-content', 1), ('infinite-scroll-news-placeholder', 1), ('custom-loader', 1), ('svg-icon', 1), ('custom-scrollbar', 1), ('avatar-flipper', 1), ('q-template', 1), ('sv:product-button', 1), ('fb:like-box', 1)]
+data-* attributes by pages: [('data-anno-uid', 100), ('data-id', 53), ('data-toggle', 16), ('data-width', 12), ('data-href', 11), ('data-ad-client', 11), ('data-ad-slot', 10), ('data-target', 9), ('data-immersive-translate-loading-id', 9), ('data-action', 9), ('data-show-faces', 8), ('data-src', 8)]
+######## data/webmainbench545/WebMainBench_545.jsonl.orig
+pages 545
+pages with a plugin element (tag, attribute, class or value match): 162 (29.7%); elements 8817
+pages with a plugin element inside an annotated cc-select subtree: 34; such elements 1686
+match locations (occurrences, pages):
+   attribute name        8786     44
+   class token            641     28
+   attribute value        464    162
+   style text             462    162
+other attributes with "translat" in the name (pages): {'translate': 36, 'data-translation': 1, 'data-translation-body': 1, 'data-wg-translated': 1}
+custom tags other than marked-*, by pages: [('wb:share-button', 2), ('gcse:searchbox-only', 2), ('pages-css', 1), ('wow-image', 1), ('wix-dropdown-menu', 1), ('rick-editor', 1), ('menu-icon-wc', 1), ('left-nav', 1), ('audio-player-wc', 1), ('follow-button-wc', 1), ('share-button-wc', 1), ('bottom-player-wc', 1)]
+data-* attributes by pages: [('data-anno-uid', 545), ('data-id', 186), ('data-toggle', 98), ('data-target', 91), ('data-src', 59), ('data-cfasync', 45), ('data-name', 44), ('data-title', 42), ('data-type', 39), ('data-href', 38), ('data-ad-client', 38), ('data-url', 36)]

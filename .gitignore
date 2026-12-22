@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+# never commit third-party page HTML or model weights
+*.jsonl
+*.orig
+*.strip1
+*.pkl
+# the synthetic demo is allowed
+!demo/demo.jsonl

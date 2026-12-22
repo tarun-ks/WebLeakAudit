@@ -1,0 +1,32 @@
+# Runs the packaged tests and checks on several Python versions.
+# A version is listed as tested only when its job passes here (see REPRODUCE.md for the record).
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Unit tests
+        run: python -I -B -W error::ResourceWarning -m unittest discover -s tests
+      - name: Verify headline numbers from the released tables
+        run: python -I -B scripts/verify_headline.py
+      - name: Demo audit and marker-only F1
+        run: |
+          python -I -B scripts/audit_markers.py demo/demo.jsonl
+          python -I -B scripts/marker_only_f1.py demo/demo.jsonl
+      - name: Redraw the figures
+        run: python -I -B scripts/make_figures.py --out-dir "$RUNNER_TEMP/figures"

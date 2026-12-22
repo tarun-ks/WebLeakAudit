@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this software or the score tables, please cite it as below."
+type: software
+title: "WebLeakAudit: an audit of annotation artifacts in web content extraction benchmark HTML"
+version: "0.1.0-beta"
+# date-released is added on the day of the public release
+license: Apache-2.0
+repository-code: "https://github.com/tarun-ks/WebLeakAudit"
+url: "https://github.com/tarun-ks/WebLeakAudit"
+authors:
+  - family-names: "Sharma"
+    given-names: "Tarun"
+abstract: >-
+  WebLeakAudit counts the annotation-tool markers left in the HTML of the WebMainBench
+  web content extraction benchmark, measures how much of the reference text those markers
+  reveal without any model (word F1 0.9621 on 545 pages), and reports what the markers did
+  to one trained extractor (histogram gradient boosting with a hashed lexical model).
+  The package contains audit and cleaning scripts, a demo on invented pages, pseudonymous
+  per-page score tables for 42 trained models, a verification script that recomputes the
+  headline numbers, and the experimental protocol. It contains no benchmark page HTML and
+  no model weights. Scope: one model family, one benchmark, version 0.1.0-beta.
+keywords:
+  - web content extraction
+  - main content extraction
+  - benchmark artifacts
+  - label leakage
+  - shortcut learning
+  - WebMainBench
+  - dataset auditing

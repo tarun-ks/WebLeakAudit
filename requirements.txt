@@ -1,0 +1,5 @@
+# Light path (verify_headline.py, audit_markers.py, strip_markers.py)
+numpy==2.5.5
+# optional, only for the text-preservation check in strip_markers.py
+lxml==6.2.1
+# Python 3.15.2 was used. The scripts use no version-specific features.
