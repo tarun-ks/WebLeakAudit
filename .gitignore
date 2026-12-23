@@ -8,3 +8,6 @@ __pycache__/
 *.pkl
 # the synthetic demo is allowed
 !demo/demo.jsonl
+build/
+dist/
+*.egg-info/

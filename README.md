@@ -1,91 +1,131 @@
 # WebLeakAudit
 
-**How much of a benchmark's answer is already in its input?**
-A reproducible audit of annotation artifacts in the HTML of a web content extraction benchmark (WebMainBench), and of what they did to one trained extraction model.
+**Check whether your HTML extraction dataset contains its own answers.**
 
-*Beta, version 0.1.0.* One model family, one benchmark. No page HTML, no page text and no model weights are included. Page and host identifiers in the tables are pseudonymous ([how](docs/DATA_PROVENANCE.md)).
+Datasets for web content extraction are built with annotation tools. Some tools leave traces in the HTML: an attribute on the selected elements, a class, wrapper tags. A model trained on such pages can read the label instead of learning to extract. WebLeakAudit finds these traces, explains them, and removes the documented ones without changing the visible text.
 
-- **0.9621** word F1: text inside the annotation-marked elements, read as an answer, against the reference text (545 pages). No model involved.
-- **73% smaller advantage**: our model's lead over trafilatura falls from +0.0402 to +0.0107 word F1 when training and scoring both use cleaned HTML.
-- **42 trained models** (3 replicates): the effect of the markers grows with the share of contaminated training pages.
-- **545 of 545 pages**: visible text is unchanged by the cleaning script.
+*Version 0.2.0b1, beta.* One command line tool and a Python API. It runs locally and uploads nothing.
 
-```
-python -I -B scripts/audit_markers.py demo/demo.jsonl
-```
+## Try it in five minutes
 
-## Why this exists
-The HTML in WebMainBench carries traces of the annotation tool: the attribute `cc-select="true"`, the class token `mark-selected`, a `<style id="cc-extraStyle">` block, and wrapper tags `marked-text` and `marked-tail`. The wrapper tags and `data-anno-uid` were reported publicly in 2026 ([issue 68](https://github.com/opendatalab/WebMainBench/issues/68)) and are removed by default in the package evaluator ([pull request 70](https://github.com/opendatalab/WebMainBench/pull/70)). The other markers are not. A model that reads class words and tag types can learn them. We do not claim to have found the artifact first. See [what is already public](docs/PUBLIC_RECORD.md).
-
-## 1. Run the audit (no download, about a second)
-Python 3.12 or later is required by the pinned numpy. Tested: Python 3.15.2 on macOS arm64 (author). The GitHub Actions workflow covers Python 3.12 to 3.15 on Ubuntu x86_64 (see the Actions tab for the current result). The audit and strip scripts use no packages. The rest need `pip install -r requirements.txt`.
+You need Python 3.12 or later. In a clean folder, with a virtual environment:
 
 ```
-python -I -B scripts/audit_markers.py demo/demo.jsonl
-python -I -B scripts/marker_only_f1.py demo/demo.jsonl
-python -I -B scripts/strip_markers.py demo/demo.jsonl cleaned_demo.jsonl
-python -I -B scripts/audit_markers.py cleaned_demo.jsonl      # all counts now zero
+python -m venv .venv && . .venv/bin/activate
+git clone https://github.com/tarun-ks/WebLeakAudit && cd WebLeakAudit
+pip install .
 ```
 
-The demo is six invented pages. For the real benchmark, download the file from its official source and pass its path instead. On the 545-page subset `marker_only_f1.py` gives 0.9621 (0.7563 if only markers on elements that survive wrapper removal are counted). On the official 100-page file every page carries `cc-select`, `data-anno-uid`, `mark-selected` and `cc-extraStyle`.
-
-`strip_markers.py` refuses to overwrite its input, writes through a temporary file, and with `--check-all` confirms that visible text is unchanged (545 of 545 pages in our run). It does not remove translation-plugin markup.
-
-## 2. The 73% figure: what was compared
-The figure compares two complete pipelines, each retrained for its input.
-
-> Cleaning the annotation artifacts from both the training pages and the evaluation pages reduced our model's measured advantage over trafilatura on WebMainBench-545 by about 73%, from +0.0402 to +0.0107 word F1 (95% host-bootstrap interval for the second value about +0.001 to +0.020, so the lower bound is close to zero).
-
-| Pipeline | Our model | Trafilatura | Advantage |
-|---|---|---|---|
-| Trained and scored on original HTML | 0.9102 | 0.8700 | +0.0402 |
-| Trained and scored on fully cleaned HTML | 0.8877 | 0.8771 | +0.0107 |
-
-Trafilatura is not trained. It moves only when the wrapper tags and the style block are removed, not when attributes and classes are.
-
-![Advantage over trafilatura: matched pipelines and frozen model](figures/fig1_advantage.svg)
-
-**Frozen-model intervention (panel b, a different question).** Here the model is trained once on original pages and not retrained. We change only what it is shown. With markers removed and wrappers kept it scores 0.0418 below trafilatura (mean of three replicates). On fully cleaned pages it is 0.0081 above. These are the 100%-contaminated models of section 3, and they take trafilatura and Readability.js outputs from the pass-1 pages as input features.
-
-## 3. Training contamination, three replicates
-We trained models with 0, 25, 50 and 100% of the WebMainBench training pages left contaminated. All three replicates are drawn below.
-
-![Training contamination versus marker dependence](figures/fig2_dose_response.svg)
-
-| Contaminated training pages | 0% | 25% | 50% | 100% |
-|---|---|---|---|---|
-| Wrapper-bound marker effect on WebMainBench-545 | -0.0002 | +0.0245 | +0.0464 | +0.0677 |
-
-At 100% the effect is +0.059, +0.079 and +0.065 in the three replicates, so the size differs between replicates. The direction is the same in all three.
-
-Check every number above:
+Then run the three commands on the sample data:
 
 ```
-python -I -B scripts/verify_headline.py     # ends with ALL CHECKS PASSED, exit code 0
-python -I -B scripts/make_figures.py        # redraws both figures from the tables
+webleakaudit scan demo/sample.jsonl
+webleakaudit discover demo/sample.jsonl --reference-field reference --report report.html
+webleakaudit clean demo/sample.jsonl --output cleaned.jsonl --verify-text
 ```
 
-## What this shows and what it does not
-Shows, for one model family (histogram gradient boosting with a hashed lexical model): a model trained on pages with markers learns them; its advantage over a rule-based baseline mostly disappears when training and scoring both use cleaned pages; and the marker effect on WebMainBench-545 grows with the contaminated share of training data.
+`pip install .` installs the one dependency, `lxml`, and downloads it if needed. `scan` and `discover` exit with status 1 because the sample contains annotation artifacts. That is the intended result, and it is how a CI job fails. Add `--fail-on never` for a status of 0.
 
-Does not show: that any published benchmark score depends on the markers (we did not run the official evaluator); that other model families behave the same; anything about pages from other datasets; that tag identity is the mechanism (our representation test is mixed).
+The tool never writes over the input file, and it never replaces an existing output file unless you add `--force`. If you run the commands twice, the second `discover` and `clean` stop with `exists ... (use --force to replace it)`. Add `--force` or delete the old files.
+
+`demo/sample.jsonl` has 60 invented pages. Open `report.html` in a browser, or look at [a finished report](docs/sample_report.html). Without installing, run `PYTHONPATH=src python -m webleakaudit scan demo/sample.jsonl` from the repository root (needs `lxml`).
+
+The scan on the sample says:
+
+```
+KNOWN ANNOTATION ARTIFACTS
+  Artifact                                         Pages  Occurrences
+  attribute cc-select                               100%          240
+  class token mark-selected                         100%          240
+  ...
+Verdict: annotation artifacts present.
+```
+
+The `discover` step needs the reference text and says:
+
+```
+KNOWN ANNOTATION ARTIFACTS
+  attribute cc-select       100%    20 hosts   Ref F1 1.000   Lift +0.25   (+3 same text)
+REVIEW RECOMMENDED
+  none
+HIGH F1 BUT NOT FLAGGED (ordinary content features)
+  <article>                  25%     5 hosts   Ref F1 1.000   Lift +0.25
+      not flagged: present on only 25% of pages (a leak candidate needs 50%)
+```
+
+## Who it is for
+
+- **Benchmark builders.** Run `scan` before you release a dataset. Use `--fail-on known` (the default) to fail a CI job when a documented artifact is present.
+- **People who train or evaluate extractors.** Run `scan` and `clean` on your own copy of a dataset before you train.
+- **Anyone with a new dataset.** Run `discover` to see which HTML features recover the reference text across many pages and sites, and decide by looking at the evidence.
+
+## What the three commands do
+
+| Command | Needs | What it does |
+|---|---|---|
+| `scan` | the HTML field | Counts documented annotation artifacts and translation-plugin residue. Explains each one. |
+| `discover` | HTML and reference text | Enumerates tags, attributes, class tokens and short attribute values. Scores each by how well the text under it matches the reference. Sorts them into known artifacts, review candidates and ordinary content. Writes an HTML or JSON report. |
+| `clean` | the HTML field | Writes a new file without the documented removable artifacts. With `--verify-text` it checks that the visible text of every changed page is identical, and writes nothing if it is not. |
+
+Input is JSONL, one page per line, with an `html` field. Other field names are set with `--html-field`, `--reference-field`, `--url-field` and `--host-field`. A reference stored as Markdown needs `--reference-markdown`. Without a URL or host field the cross-site checks use pages instead of hosts, and the report says so.
+
+## Why a high score is not an accusation
+
+Many ordinary features recover the answer well on the pages that have them. A `<article>` element or a class such as `entry-content` can reach an F1 above 0.95. That is how those sites are built, not a leak. A tool that fails on "high F1" would raise false alarms.
+
+`discover` therefore only says **review recommended** when an unknown feature passes all of these checks:
+
+1. It is present on at least half of the pages.
+2. It recovers the reference at least 0.15 F1 better than the whole page text does.
+3. It does so on at least five hosts, and reaches F1 0.90 on most of them.
+4. The same holds on hosts that were held out when the feature was chosen.
+
+Only features with a documented signature are called **known artifacts**. Unknown features are never removed. The thresholds are settings, not laws: see [how it works](docs/HOW_IT_WORKS.md).
+
+## What we checked
+
+Details are in [docs/VALIDATION_V0_2.md](docs/VALIDATION_V0_2.md).
+
+- On the original WebMainBench-545 pages, `scan` and `discover` find the annotation markers. On the same pages with all documented markers removed, they find none.
+- On the Google Trends 2017 dataset, `discover` finds the `__label` attribute.
+- On eight other extraction datasets, `discover` flags no unknown feature. A plain "conditional F1 of at least 0.95" rule would have raised nine false alarms on three of them.
+- With the WebMainBench markers renamed to random names, `scan` finds nothing, as it must, and `discover` still flags the renamed marker when it is on more than half of the pages (tested at 100% and 58%). At 30% of pages it is listed as a high-scoring feature but not flagged.
+- A run on 545 pages took 23 seconds and 256 MB. A run on a sample of 200 pages takes about 3 to 5 seconds.
 
 ## Limits
-One model family and one benchmark. Retraining the 42 models is not packaged ([what a rebuild needs](docs/REPRODUCE_FROM_SCRATCH.md)). Translation-plugin markup (Immersive Translate) is on 29.7% of the 545 pages and 45% of the official 100 pages. We found no translated text inside annotated regions and did not test whether it affects any extractor.
 
-## Tests and CI
+- It only sees HTML features it can enumerate: tags, attributes, class tokens and short attribute values. It does not see features that need a model, such as position or text style.
+- Partial leaks are easy to miss. A marker on 30% of pages is listed but not flagged by default.
+- A content container shared by all pages of one source, such as a CMS template, can be flagged for review. The report says so and shows evidence.
+- The checks use word F1 against your reference. A noisy reference weakens them.
+- The documented signatures cover WebMainBench and the Google Trends 2017 dataset. Other annotation tools are found by `discover` or not at all.
+- It has not been tested by independent users yet.
+- The thresholds were set after we looked at the datasets above. The false-alarm numbers are not an independent test.
+
+## Python
+
+```python
+import webleakaudit as wla
+wla.scan("data.jsonl")
+result = wla.discover("data.jsonl", reference_field="main_text")
+wla.write_report(result, "report.html")
+wla.clean("data.jsonl", "cleaned.jsonl", verify_text=True)
 ```
-python -I -B -m unittest discover -s tests
+
+## The research behind it
+
+The tool grew out of an audit of WebMainBench. The findings, the tables and the reproduction steps are in [docs/RESEARCH_FINDINGS.md](docs/RESEARCH_FINDINGS.md). Nothing there changed in this version.
+
+## Development
+
 ```
-The tests cover the strip safety rules (same file, symlink, hardlink, overwrite, bad input), text preservation, audit counts, marker-only F1, the verify script's exit codes, figure generation, checksums, and the absence of internal files. A GitHub Actions workflow runs them, the headline verification, the demo and the figure redraw on Python 3.12 to 3.15 (Ubuntu). Other operating systems are untested.
+python -I -B -W error::ResourceWarning -m unittest discover -s tests
+```
 
-## Repository map
-- `scripts/`: `audit_markers.py`, `strip_markers.py`, `marker_only_f1.py`, `verify_headline.py`, `make_figures.py`, `audit_plugin_elements.py`, and `export_scores.py` (producer of the tables; needs our private project layout, included for transparency).
-- `results/`: per-page score tables (pseudonymous identifiers) and the plugin audit. Checksums in `SHA256SUMS`.
-- `figures/`: the two figures (SVG).
-- `demo/`: six invented pages and the script that made them.
-- `docs/`: [public record](docs/PUBLIC_RECORD.md), [data provenance](docs/DATA_PROVENANCE.md), [reproducing from scratch](docs/REPRODUCE_FROM_SCRATCH.md), [follow-up research tasks](docs/FOLLOW_UP_RESEARCH_TASKS.md), [experimental protocol](docs/EXPERIMENTAL_PROTOCOL.md), [train and evaluation overlap checks](docs/TRAIN_EVAL_OVERLAP.md).
-- [REPRODUCE.md](REPRODUCE.md), [RELEASE_NOTES.md](RELEASE_NOTES.md), [CITATION.cff](CITATION.cff).
+CI runs the tests on Python 3.12 to 3.15.
 
-## Licence
-Code and derived tables: Apache-2.0 (`LICENSE`, unchanged standard text). The result tables contain pseudonymous identifiers and scores only, no page content. Rights in the benchmark pages and in the datasets behind the tables are separate and are not granted by this licence ([licence review](docs/DATA_PROVENANCE.md)). To cite this work, see `CITATION.cff`.
+Feature development is paused. Bug reports with a minimal example are welcome as GitHub issues.
+
+## Licence and citation
+
+Apache-2.0 (`LICENSE`). The tables in `results/` contain scores and pseudonymous identifiers only, no page content. Benchmarks keep their own terms ([review](docs/DATA_PROVENANCE.md)). To cite this work, see `CITATION.cff`.

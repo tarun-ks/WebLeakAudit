@@ -106,7 +106,7 @@ class Provenance(unittest.TestCase):
         for dp, dn, fn in os.walk(ROOT):
             dn[:] = [d for d in dn if d not in ('.git', '__pycache__')]
             for f in fn:
-                if f.endswith(('.gz', '.pyc')) or f == 'test_release.py': continue
+                if f.endswith(('.gz', '.pyc')) or f in ('test_release.py', 'test_webleakaudit.py'): continue
                 try: t = rd(os.path.join(dp, f), 'r')
                 except UnicodeDecodeError: continue
                 self.assertIsNone(bad.search(t), os.path.join(dp, f))
@@ -135,11 +135,11 @@ class Pseudonyms(unittest.TestCase):
     def test_rows_are_not_in_a_fixed_original_order(self):
         w = [r['page_id'] for r in self._wmb()]; self.assertEqual(w, sorted(w))
     def test_no_uuid_url_or_host_name_in_public_text(self):
-        bad = re.compile(r'https?://(?!(?:github\.com|huggingface\.co|example\.invalid|www\.apache\.org|www\.w3\.org|creativecommons\.org|citation-file-format\.github\.io|doi\.org|arxiv\.org)[/"\s)])[^\s)>\]"]+')
+        bad = re.compile(r'https?://(?!(?:github\.com|huggingface\.co|(?:[\w-]+\.)?example\.invalid|www\.apache\.org|www\.w3\.org|creativecommons\.org|citation-file-format\.github\.io|doi\.org|arxiv\.org)[/"\s)])[^\s)>\]"]+')
         for dp, dn, fn in os.walk(ROOT):
             dn[:] = [d for d in dn if d not in ('.git', '__pycache__')]
             for f in fn:
-                if f.endswith(('.gz', '.pyc', '.svg')) or f == 'test_release.py': continue
+                if f.endswith(('.gz', '.pyc', '.svg')) or f in ('test_release.py', 'test_webleakaudit.py'): continue
                 try: t = rd(os.path.join(dp, f), 'r')
                 except UnicodeDecodeError: continue
                 self.assertIsNone(self.UUID.search(t), os.path.join(dp, f))
