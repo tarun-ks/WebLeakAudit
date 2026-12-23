@@ -4,18 +4,32 @@
 
 Datasets for web content extraction are built with annotation tools. Some tools leave traces in the HTML: an attribute on the selected elements, a class, wrapper tags. A model trained on such pages can read the label instead of learning to extract. WebLeakAudit finds these traces, explains them, and removes the documented ones without changing the visible text.
 
-*Version 0.2 (development branch), beta.* One command line tool and a Python API. It runs locally and uploads nothing.
+*Version 0.2.0b1, beta.* One command line tool and a Python API. It runs locally and uploads nothing.
 
 ## Try it in five minutes
 
+You need Python 3.12 or later. In a clean folder, with a virtual environment:
+
 ```
+python -m venv .venv && . .venv/bin/activate
+git clone https://github.com/tarun-ks/WebLeakAudit && cd WebLeakAudit
+git checkout v0.2-dev
 pip install .
+```
+
+Then run the three commands on the sample data:
+
+```
 webleakaudit scan demo/sample.jsonl
 webleakaudit discover demo/sample.jsonl --reference-field reference --report report.html
 webleakaudit clean demo/sample.jsonl --output cleaned.jsonl --verify-text
 ```
 
-`demo/sample.jsonl` has 60 invented pages. Open `report.html` in a browser, or look at [a finished report](docs/sample_report.html). Without installing, run `PYTHONPATH=src python -m webleakaudit scan demo/sample.jsonl` from the repository root.
+`pip install .` installs the one dependency, `lxml`, and downloads it if needed. `scan` and `discover` exit with status 1 because the sample contains annotation artifacts. That is the intended result, and it is how a CI job fails. Add `--fail-on never` for a status of 0.
+
+The tool never writes over the input file, and it never replaces an existing output file unless you add `--force`. If you run the commands twice, the second `discover` and `clean` stop with `exists ... (use --force to replace it)`. Add `--force` or delete the old files.
+
+`demo/sample.jsonl` has 60 invented pages. Open `report.html` in a browser, or look at [a finished report](docs/sample_report.html). Without installing, run `PYTHONPATH=src python -m webleakaudit scan demo/sample.jsonl` from the repository root (needs `lxml`).
 
 The scan on the sample says:
 

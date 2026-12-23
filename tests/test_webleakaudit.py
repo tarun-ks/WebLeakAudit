@@ -164,6 +164,40 @@ class CleanTests(Tmp):
         self.assertFalse(os.path.exists(dst))
         self.assertEqual([f for f in os.listdir(self.dir) if f.startswith('.webleakaudit_')], [])
 
+    def test_hard_link_to_input_is_refused(self):
+        src = self.path('a.jsonl')
+        write_jsonl(src, make_pages(12, marker='cc-select'))
+        before = rd(src)
+        os.link(src, self.path('hard.jsonl'))
+        with self.assertRaises(InputError):
+            wla.clean(src, self.path('hard.jsonl'), force=True)
+        self.assertEqual(rd(src), before)
+
+    def test_verify_text_aborts_when_a_changed_page_cannot_be_parsed(self):
+        # <marked-text></marked-text> becomes an empty document after cleaning, which cannot be parsed and checked
+        src, dst = self.path('a.jsonl'), self.path('b.jsonl')
+        rows = make_pages(12, marker='cc-select')
+        rows[5]['html'] = '<marked-text></marked-text>'
+        write_jsonl(src, rows)
+        with self.assertRaises(InputError) as cm:
+            wla.clean(src, dst, verify_text=True)
+        self.assertIn('could not be parsed', str(cm.exception))
+        self.assertIn('Nothing was written', str(cm.exception))
+        self.assertFalse(os.path.exists(dst))
+        self.assertEqual([f for f in os.listdir(self.dir) if f.startswith('.webleakaudit_')], [])
+        # without --verify-text the user has not asked for the check, so the file is written
+        wla.clean(src, dst)
+        self.assertTrue(os.path.exists(dst))
+
+    def test_verify_text_unchanged_pages_need_no_check(self):
+        src, dst = self.path('a.jsonl'), self.path('b.jsonl')
+        rows = make_pages(12, marker='cc-select')
+        rows[2]['html'] = ''            # cleaning leaves this page alone, so it needs no check
+        write_jsonl(src, rows)
+        s = wla.clean(src, dst, verify_text=True)
+        self.assertEqual(s['changed'], 11)
+        self.assertEqual(s['verified'], 11)
+
 
 class DiscoverTests(Tmp):
     def discover(self, rows, **kw):
@@ -342,6 +376,82 @@ class CliTests(Tmp):
         self.assertEqual(code, 0)
         self.assertIn('Unknown features were not touched', out)
         self.assertEqual(self.run_cli('clean', p, '--output', o)[0], 2)      # exists
+
+    def test_outputs_never_overwrite_the_input(self):
+        p = self.path('d.jsonl')
+        write_jsonl(p, make_pages(30, marker='cc-select'))
+        before = rd(p)
+        os.symlink(p, self.path('sym.jsonl'))
+        os.link(p, self.path('hard.jsonl'))
+        for target in (p, self.path('sym.jsonl'), self.path('hard.jsonl'), os.path.join(self.dir, '.', 'd.jsonl')):
+            for force in ([], ['--force']):
+                code, _, err = self.run_cli('scan', p, '--json', target, *force)
+                self.assertEqual(code, 2, (target, force))
+                self.assertIn('same file as the input', err)
+                for flag in ('--report', '--json'):
+                    code, _, err = self.run_cli('discover', p, '--reference-field', 'reference', '--quiet', flag, target, *force)
+                    self.assertEqual(code, 2, (flag, target, force))
+                    self.assertIn('same file as the input', err)
+                self.assertEqual(rd(p), before)
+        self.assertEqual([f for f in os.listdir(self.dir) if f.startswith('.webleakaudit_')], [])
+
+    def test_report_and_json_must_be_different_files(self):
+        p = self.path('d.jsonl')
+        write_jsonl(p, make_pages(30, marker='cc-select'))
+        x = self.path('x.out')
+        code, _, err = self.run_cli('discover', p, '--reference-field', 'reference', '--quiet', '--report', x, '--json', x)
+        self.assertEqual(code, 2)
+        self.assertIn('same file', err)
+        self.assertFalse(os.path.exists(x))
+        os.symlink(x, self.path('y.out'))
+        code, _, err = self.run_cli('discover', p, '--reference-field', 'reference', '--quiet', '--report', x, '--json', self.path('y.out'))
+        self.assertEqual(code, 2)
+
+    def test_existing_output_needs_force_and_nothing_is_written_on_refusal(self):
+        p = self.path('d.jsonl')
+        write_jsonl(p, make_pages(30, marker='cc-select'))
+        js = self.path('r.json')
+        with open(js, 'w') as f:
+            f.write('keep me')
+        code, out, err = self.run_cli('scan', p, '--json', js)
+        self.assertEqual(code, 2)
+        self.assertIn('--force', err)
+        self.assertEqual(out, '')                      # refused before any work or report
+        self.assertEqual(rd(js), 'keep me')
+        self.assertEqual(self.run_cli('scan', p, '--json', js, '--force')[0], 1)
+        self.assertEqual(json.loads(rd(js))['mode'], 'scan')
+
+    def test_missing_folder_and_folder_as_output(self):
+        p = self.path('d.jsonl')
+        write_jsonl(p, make_pages(30))
+        self.assertEqual(self.run_cli('scan', p, '--json', self.path('nope/r.json'))[0], 2)
+        self.assertEqual(self.run_cli('scan', p, '--json', self.dir)[0], 2)
+
+    def test_api_report_protects_the_dataset(self):
+        p = self.path('d.jsonl')
+        write_jsonl(p, make_pages(30, marker='zx-q9'))
+        before = rd(p)
+        res = wla.discover(p, 'reference', max_pages=0)
+        with self.assertRaises(InputError):
+            wla.write_report(res, p, protect=[p], force=True)
+        with self.assertRaises(InputError):
+            wla.write_json(res, p, protect=[p], force=True)
+        self.assertEqual(rd(p), before)
+        out = self.path('r.html')
+        wla.write_report(res, out)
+        with self.assertRaises(InputError):
+            wla.write_report(res, out)                  # exists
+        wla.write_report(res, out, force=True)
+
+    def test_clean_command_refuses_unverifiable_page(self):
+        p, o = self.path('d.jsonl'), self.path('o.jsonl')
+        rows = make_pages(20, marker='cc-select')
+        rows[4]['html'] = '<marked-text></marked-text>'
+        write_jsonl(p, rows)
+        code, _, err = self.run_cli('clean', p, '--output', o, '--verify-text')
+        self.assertEqual(code, 2)
+        self.assertIn('could not be parsed', err)
+        self.assertFalse(os.path.exists(o))
 
     def test_version(self):
         with self.assertRaises(SystemExit):

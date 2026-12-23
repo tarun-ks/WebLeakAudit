@@ -58,7 +58,11 @@ It means: this feature predicts the reference on most pages and most hosts, bett
 
 `clean` removes only signatures marked removable. It works on the raw HTML string with patterns, so the rest of each HTML string stays unchanged. With `--verify-text` it parses the original and the cleaned page with lxml and compares the visible text (everything except script and style). If a single page differs, it stops and writes nothing. A pattern that matches inside visible text, such as a code sample showing `cc-select="x"`, is caught this way.
 
-The output is always a new file. The tool refuses to write over the input (same path, symbolic link or hard link) and over an existing file unless `--force` is given. It writes to a temporary file in the output folder and renames it only after every page was processed.
+With `--verify-text`, every changed page must be parsed in both versions. A page that cannot be parsed (for example one that is empty after cleaning) counts as unverified, so the command stops and writes nothing.
+
+## Output files
+
+Every file the tool writes (`clean --output`, `--json`, `--report`) follows the same rules. It is never the input file, whether named by path, symbolic link or hard link. It is never the same file as another output. Its folder must exist. An existing file is replaced only with `--force`. All paths are checked before any work starts. The file is written to a temporary file in the same folder and renamed into place only when it is complete, so a failed or interrupted run leaves nothing behind.
 
 ## Report
 

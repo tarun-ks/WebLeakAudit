@@ -102,7 +102,15 @@ def discover(path, reference_field, html_field='html', url_field=None, host_fiel
     return _public(res)
 
 
-def write_report(result, path, include_examples=True):
+def write_report(result, path, include_examples=True, protect=(), force=False):
+    """Write the HTML report to a new file. Never replaces a file in `protect` (pass the dataset path),
+    and replaces any other existing file only with force=True. The file appears only when complete."""
     from .report import render
-    with open(path, 'w', encoding='utf-8') as f:
-        f.write(render(result, include_examples))
+    from .safeio import write_text
+    write_text(path, render(result, include_examples), protect, force, '--report')
+
+
+def write_json(result, path, protect=(), force=False):
+    """Write the result as JSON, with the same protections as write_report."""
+    from .safeio import write_text
+    write_text(path, json.dumps(result, ensure_ascii=False, indent=1), protect, force, '--json')

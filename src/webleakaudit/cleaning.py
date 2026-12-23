@@ -1,9 +1,9 @@
 """Safe removal of explicitly supported annotation artifacts. Unknown features are never removed."""
 import json
 import os
-import tempfile
 
 from .dataio import InputError
+from .safeio import AtomicWriter, check_outputs
 from .signatures import SIGNATURES, BY_ID
 
 
@@ -32,27 +32,21 @@ def visible_text(html):
     return ''.join(root.xpath('//text()[not(ancestor::style) and not(ancestor::script)]'))
 
 
-def same_file(a, b):
-    if os.path.realpath(a) == os.path.realpath(b):
-        return True
-    return os.path.exists(b) and os.path.samefile(a, b)
-
-
 def clean_file(src, dst, html_field='html', artifacts=None, verify_text=False, force=False):
-    """Write a NEW file with artifacts removed. Never edits the input. Output appears only if every page was processed."""
+    """Write a NEW file with artifacts removed. Never edits the input.
+
+    The output appears only if every page was processed. With verify_text, every changed page must be
+    parsed and its visible text must be identical before and after; otherwise nothing is written.
+    """
     if not os.path.isfile(src):
         raise InputError('input not found: %s' % src)
-    if same_file(src, dst):
-        raise InputError('output is the same file as the input (path, symbolic link or hard link). Refusing.')
-    if os.path.exists(dst) and not force:
-        raise InputError('output exists: %s (use --force to replace it)' % dst)
+    check_outputs([src], {'output': dst}, force)
     ids = artifacts or removable_ids()
-    pages = verified = unparsed = changed = 0
+    pages = verified = changed = 0
     mismatches = []
-    d = os.path.dirname(os.path.abspath(dst)) or '.'
-    fd, tmp = tempfile.mkstemp(prefix='.webleakaudit_', suffix='.tmp', dir=d)
-    try:
-        with open(src, encoding='utf-8', errors='replace') as f, os.fdopen(fd, 'w', encoding='utf-8') as out:
+    unverifiable = []
+    with AtomicWriter(dst, [src], force, 'output') as out:
+        with open(src, encoding='utf-8', errors='replace') as f:
             for lineno, line in enumerate(f, 1):
                 if not line.strip():
                     continue
@@ -65,28 +59,25 @@ def clean_file(src, dst, html_field='html', artifacts=None, verify_text=False, f
                 h = row[html_field]
                 new = clean_html(h, ids)
                 pages += 1
-                changed += new != h
-                if verify_text and new != h:
-                    try:
-                        if visible_text(h) == visible_text(new):
-                            verified += 1
+                if new != h:
+                    changed += 1
+                    if verify_text:
+                        try:
+                            same = visible_text(h) == visible_text(new)
+                        except Exception:
+                            unverifiable.append(lineno)
                         else:
-                            mismatches.append(lineno)
-                    except Exception:
-                        unparsed += 1
-                elif verify_text:
-                    verified += 1
+                            if same:
+                                verified += 1
+                            else:
+                                mismatches.append(lineno)
                 row[html_field] = new
                 out.write(json.dumps(row, ensure_ascii=False) + '\n')
         if mismatches:
             raise InputError('visible text would change on %d pages (first lines: %s). Nothing was written.'
                              % (len(mismatches), ', '.join(map(str, mismatches[:5]))))
-        os.replace(tmp, dst)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-    return dict(pages=pages, changed=changed, verified=verified if verify_text else None, unparsed=unparsed if verify_text else None,
-                artifacts=ids, output=dst)
+        if unverifiable:
+            raise InputError('%d changed pages could not be parsed, so their text could not be verified (first lines: %s). Nothing was written.'
+                             % (len(unverifiable), ', '.join(map(str, unverifiable[:5]))))
+        out.commit()
+    return dict(pages=pages, changed=changed, verified=verified if verify_text else None, artifacts=ids, output=dst)

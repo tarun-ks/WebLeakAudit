@@ -59,7 +59,7 @@ Memory stays low because pages are parsed one at a time.
 
 ## 5. Tests
 
-The package has 30 unit tests on synthetic pages (`tests/test_webleakaudit.py`). They cover signatures, `scan`, `clean` safety (same file, symbolic link, existing output, text change), discovery of renamed markers, host-specific containers that must not be flagged, partial coverage, missing host information, sampling, determinism, report escaping of hostile page content, and command line exit codes.
+The package has 39 unit tests on synthetic pages (`tests/test_webleakaudit.py`). They cover signatures, `scan`, `clean` safety (same file, symbolic link, hard link, existing output, text change, a changed page that cannot be parsed), discovery of renamed markers, host-specific containers that must not be flagged, partial coverage, missing host information, sampling, determinism, report escaping of hostile page content, command line exit codes, and output-file safety for `scan`, `discover` and `clean` (the input is never overwritten by `--json` or `--report`, outputs may not point to the same file, existing files need `--force`). Two of these cases were found by an independent review before release.
 
 ## 6. Not done
 

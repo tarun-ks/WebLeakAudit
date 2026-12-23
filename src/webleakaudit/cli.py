@@ -7,6 +7,7 @@ import sys
 from . import __version__
 from . import api
 from .dataio import InputError, first_row_fields
+from .safeio import check_outputs
 from .signatures import SIGNATURES
 
 
@@ -79,7 +80,8 @@ def build_parser():
         p.add_argument('--host-field', default=None, help='field with a host name, instead of --url-field')
         p.add_argument('--max-pages', type=int, default=0, help='analyse a random sample of this many pages (0 = all)')
         p.add_argument('--seed', type=int, default=0)
-        p.add_argument('--json', metavar='FILE', help='also write machine-readable results')
+        p.add_argument('--json', metavar='FILE', help='also write machine-readable results to a new file')
+        p.add_argument('--force', action='store_true', help='replace existing --json/--report files (never the input)')
         p.add_argument('--quiet', action='store_true')
     s = sub.add_parser('scan', help='find documented annotation artifacts (no reference text needed)')
     common(s)
@@ -91,7 +93,7 @@ def build_parser():
     d.add_argument('--reference-markdown', action='store_true', help='reference is Markdown: ignore link targets and code fences')
     d.add_argument('--id-field', default=None)
     d.set_defaults(max_pages=200)
-    d.add_argument('--report', metavar='FILE', help='write a self-contained HTML report')
+    d.add_argument('--report', metavar='FILE', help='write a self-contained HTML report to a new file')
     d.add_argument('--no-examples', action='store_true', help='leave page text out of the report and JSON')
     d.add_argument('--no-cleaned-comparison', action='store_true', help='skip the second pass on cleaned pages')
     d.add_argument('--fail-on', choices=('known', 'suspicious', 'never'), default='known',
@@ -102,7 +104,7 @@ def build_parser():
     c.add_argument('--html-field', default='html')
     c.add_argument('--artifacts', default=None, help='comma-separated ids to remove (default: all removable). Known ids: ' + ', '.join(s.id for s in SIGNATURES if s.removable))
     c.add_argument('--verify-text', action='store_true', help='check that visible text is unchanged on every changed page; write nothing if it is not')
-    c.add_argument('--force', action='store_true', help='replace an existing output file')
+    c.add_argument('--force', action='store_true', help='replace an existing output file (never the input)')
     return ap
 
 
@@ -113,23 +115,21 @@ def _auto_url_field(args):
     return 'url' if 'url' in fields else None
 
 
-def _dump(res, path):
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump(res, f, ensure_ascii=False, indent=1)
-
-
 def main(argv=None, out=None, err=None):
     out, err = out or sys.stdout, err or sys.stderr
     args = build_parser().parse_args(argv)
     try:
         if not os.path.isfile(args.dataset):
             raise InputError('input not found: %s' % args.dataset)
+        # check every output path before doing any work
+        if args.cmd in ('scan', 'discover'):
+            check_outputs([args.dataset], {'--json': args.json, '--report': getattr(args, 'report', None)}, args.force)
         if args.cmd == 'scan':
             url = _auto_url_field(args)
             res = api.scan(args.dataset, args.html_field, url, args.host_field, args.max_pages, args.seed)
             _print_scan(res, out)
             if args.json:
-                _dump(res, args.json)
+                api.write_json(res, args.json, [args.dataset], args.force)
             from .scanning import verdict
             return 1 if args.fail_on == 'known' and verdict(res, args.min_share) else 0
         if args.cmd == 'discover':
@@ -147,10 +147,10 @@ def main(argv=None, out=None, err=None):
                 err.write('\r' + ' ' * 40 + '\r')
             _print_discover(res, out)
             if args.report:
-                api.write_report(res, args.report, include_examples=not args.no_examples)
+                api.write_report(res, args.report, not args.no_examples, [args.dataset], args.force)
                 out.write('Report written to %s\n' % args.report)
             if args.json:
-                _dump(res, args.json)
+                api.write_json(res, args.json, [args.dataset], args.force)
             cl = {r['classification'] for r in res['features']}
             if args.fail_on == 'suspicious' and ({'known', 'review'} & cl):
                 return 1
@@ -160,8 +160,7 @@ def main(argv=None, out=None, err=None):
             summ = api.clean(args.dataset, args.output, args.html_field, ids, args.verify_text, args.force)
             out.write('Pages %d, changed %d. Wrote %s\n' % (summ['pages'], summ['changed'], summ['output']))
             if args.verify_text:
-                out.write('Visible text unchanged on all %d changed pages%s.\n' % (summ['verified'] - (summ['pages'] - summ['changed']) if summ['verified'] is not None else 0,
-                                                                                 (' (%d could not be parsed and were not checked)' % summ['unparsed']) if summ['unparsed'] else ''))
+                out.write('Visible text verified unchanged on all %d changed pages.\n' % summ['verified'])
             out.write('Unknown features were not touched. Do not redistribute the output unless the pages may be shared.\n')
             return 0
     except InputError as e:
