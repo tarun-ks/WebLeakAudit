@@ -1,6 +1,6 @@
 # Release notes
 
-## 0.2.0b1 (beta, on branch `v0.2-dev`, not yet merged or tagged)
+## 0.2.0b1 (beta, 2026-12-23)
 
 WebLeakAudit becomes a tool you can point at your own dataset. This is the last planned feature release. After it, development is frozen and the repository takes user-reported issues only.
 

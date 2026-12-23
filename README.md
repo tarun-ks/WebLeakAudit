@@ -13,7 +13,6 @@ You need Python 3.12 or later. In a clean folder, with a virtual environment:
 ```
 python -m venv .venv && . .venv/bin/activate
 git clone https://github.com/tarun-ks/WebLeakAudit && cd WebLeakAudit
-git checkout v0.2-dev
 pip install .
 ```
 
@@ -124,6 +123,8 @@ python -I -B -W error::ResourceWarning -m unittest discover -s tests
 ```
 
 CI runs the tests on Python 3.12 to 3.15.
+
+Feature development is paused. Bug reports with a minimal example are welcome as GitHub issues.
 
 ## Licence and citation
 
