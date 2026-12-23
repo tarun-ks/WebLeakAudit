@@ -3,7 +3,7 @@ message: "If you use this software or the score tables, please cite it as below.
 type: software
 title: "WebLeakAudit: an audit of annotation artifacts in web content extraction benchmark HTML"
 version: "0.1.0-beta"
-# date-released is added on the day of the public release
+date-released: "2026-12-23"
 license: Apache-2.0
 repository-code: "https://github.com/tarun-ks/WebLeakAudit"
 url: "https://github.com/tarun-ks/WebLeakAudit"
