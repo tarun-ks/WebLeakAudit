@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.2.0 (development branch, not released)
+
+WebLeakAudit becomes a tool you can point at your own dataset.
+
+- `webleakaudit scan`: finds documented annotation artifacts and plugin residue. No reference text needed.
+- `webleakaudit discover`: scores tags, attributes, class tokens and short attribute values by how well they recover the reference text. Sorts them into known artifacts, review candidates and ordinary content. Uses a host-held-out check so that high F1 alone is never called leakage.
+- `webleakaudit clean`: removes documented removable artifacts into a new file, and with `--verify-text` writes nothing unless visible text is identical on every page.
+- Self-contained HTML report (`--report`), JSON output (`--json`), Python API, `pyproject.toml`.
+- README rewritten around a three-command quick start. The research findings moved to `docs/RESEARCH_FINDINGS.md`. Nothing in them changed.
+- New documents: `docs/HOW_IT_WORKS.md`, `docs/VALIDATION_V0_2.md`, a sample report.
+- Not in this version: PyPI package, GitHub Action, Hugging Face demo, non-HTML inputs.
+
 ## 0.1.0-beta
 
 First public version. Scope: one model family, one benchmark (WebMainBench).
